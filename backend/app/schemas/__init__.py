@@ -15,3 +15,7 @@ __all__ = [
     "ReviewCreate", "ReviewUpdate", "ReviewResponse",
     "DownloadCreate", "DownloadResponse",
 ]
+
+from app.schemas.auth import LoginRequest, RefreshRequest, TokenPair, OAuthUserInfo
+
+__all__ += ["LoginRequest", "RefreshRequest", "TokenPair", "OAuthUserInfo"]
