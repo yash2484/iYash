@@ -1,0 +1,60 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Uploads (user-generated content, not source)
+backend/uploads/icons/*
+backend/uploads/screenshots/*
+backend/uploads/releases/*
+backend/uploads/avatars/*
+!backend/uploads/icons/.gitkeep
+!backend/uploads/screenshots/.gitkeep
+!backend/uploads/releases/.gitkeep
+!backend/uploads/avatars/.gitkeep
+
+# Frontend build output
+frontend/dist/
+frontend/node_modules/
+
+# pytest cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# mypy
+.mypy_cache/
