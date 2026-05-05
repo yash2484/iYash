@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "iyash-cli"
+version = "0.1.0"
+description = "CLI tool for the iYash personal app store"
+requires-python = ">=3.11"
+dependencies = [
+    "click>=8.1.7",
+    "rich>=13.9.0",
+    "httpx>=0.27.2",
+]
+
+[project.scripts]
+iyash = "iyash_cli.main:cli"
