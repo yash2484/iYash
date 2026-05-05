@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .glass {
+    @apply bg-brand-light/15 backdrop-blur-xl border border-brand-light/25 rounded-2xl;
+    box-shadow: 0 8px 32px rgba(90, 43, 41, 0.1);
+  }
+
+  .dark .glass {
+    @apply bg-brand-dark/25 border-brand-secondary/15;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  }
+
+  .btn {
+    @apply transition-all duration-200 ease-in-out;
+  }
+
+  .btn:hover {
+    @apply scale-[1.02];
+  }
+
+  .btn:active {
+    @apply scale-[0.98];
+  }
+
+  .card {
+    @apply transition-all duration-300 ease-in-out;
+  }
+
+  .card:hover {
+    @apply -translate-y-1;
+  }
+
+  .page-enter {
+    animation: fadeIn 300ms ease;
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
