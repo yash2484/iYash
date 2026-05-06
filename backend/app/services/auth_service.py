@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.models import User
 from app.schemas import UserCreate
-from app.utils.security import hash_password
+from app.utils.security import hash_password, verify_password
 
 
 def register_user(db: Session, data: UserCreate) -> User:
@@ -34,4 +34,32 @@ def register_user(db: Session, data: UserCreate) -> User:
     db.add(user)
     db.commit()
     db.refresh(user)
+    return user
+
+
+def authenticate_user(db: Session, email: str, password: str) -> User:
+    """Look up a user by email and verify their password.
+
+    Raises:
+        HTTPException 401 INVALID_CREDENTIALS for wrong email or password
+            (single error code prevents user enumeration).
+        HTTPException 401 USE_OAUTH_LOGIN if user has no local password.
+    """
+    user = db.query(User).filter(User.email == email).first()
+    invalid = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"detail": "Invalid email or password", "code": "INVALID_CREDENTIALS"},
+    )
+    if not user:
+        raise invalid
+    if user.hashed_password is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "detail": "This account uses OAuth login. Sign in with your provider.",
+                "code": "USE_OAUTH_LOGIN",
+            },
+        )
+    if not verify_password(password, user.hashed_password):
+        raise invalid
     return user

@@ -48,3 +48,44 @@ def test_register_duplicate_username_raises_409(db_session):
         )
     assert exc.value.status_code == 409
     assert exc.value.detail["code"] == "USERNAME_TAKEN"
+
+
+def test_authenticate_correct_password_returns_user(db_session):
+    auth_service.register_user(
+        db_session, UserCreate(username="yash", email="yash@example.com", password="test1234")
+    )
+    user = auth_service.authenticate_user(db_session, "yash@example.com", "test1234")
+    assert user.email == "yash@example.com"
+
+
+def test_authenticate_wrong_password_raises_401(db_session):
+    auth_service.register_user(
+        db_session, UserCreate(username="yash", email="yash@example.com", password="test1234")
+    )
+    with pytest.raises(HTTPException) as exc:
+        auth_service.authenticate_user(db_session, "yash@example.com", "WRONG")
+    assert exc.value.status_code == 401
+    assert exc.value.detail["code"] == "INVALID_CREDENTIALS"
+
+
+def test_authenticate_unknown_email_raises_401_invalid_credentials(db_session):
+    with pytest.raises(HTTPException) as exc:
+        auth_service.authenticate_user(db_session, "nope@example.com", "anything12")
+    assert exc.value.status_code == 401
+    assert exc.value.detail["code"] == "INVALID_CREDENTIALS"
+
+
+def test_authenticate_oauth_only_user_raises_use_oauth_login(db_session):
+    user = User(
+        username="oauthonly",
+        email="oauth@example.com",
+        hashed_password=None,
+        oauth_provider="google",
+        oauth_id="g-12345",
+    )
+    db_session.add(user)
+    db_session.commit()
+    with pytest.raises(HTTPException) as exc:
+        auth_service.authenticate_user(db_session, "oauth@example.com", "anything12")
+    assert exc.value.status_code == 401
+    assert exc.value.detail["code"] == "USE_OAUTH_LOGIN"
