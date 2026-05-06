@@ -88,3 +88,23 @@ def test_me_with_valid_token_returns_user(client):
 def test_me_without_token_returns_401(client):
     r = client.get("/api/auth/me")
     assert r.status_code == 401
+
+
+def test_login_rate_limit_triggers_429(client):
+    _register(client)
+    # Re-enable limiter for this test only (fixture disabled it)
+    from app.main import app
+    app.state.limiter.enabled = True
+    app.state.limiter.reset()
+    try:
+        last_status = None
+        for _ in range(7):
+            r = client.post(
+                "/api/auth/login",
+                json={"email": "yash@example.com", "password": "test1234"},
+            )
+            last_status = r.status_code
+        assert last_status == 429
+    finally:
+        app.state.limiter.enabled = False
+        app.state.limiter.reset()
