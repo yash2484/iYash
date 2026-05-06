@@ -1,10 +1,19 @@
 """Auth service — Phase 2: register, authenticate, refresh tokens, OAuth account linking."""
+import uuid
+
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models import User
 from app.schemas import UserCreate
-from app.utils.security import hash_password, verify_password
+from app.schemas import TokenPair, UserResponse
+from app.utils.security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+)
 
 
 def register_user(db: Session, data: UserCreate) -> User:
@@ -63,3 +72,42 @@ def authenticate_user(db: Session, email: str, password: str) -> User:
     if not verify_password(password, user.hashed_password):
         raise invalid
     return user
+
+
+def create_token_pair(user: User) -> TokenPair:
+    """Issue a fresh access + refresh token pair for the given user.
+
+    Adds a unique jti (JWT ID) to each token so rotated pairs are guaranteed
+    to differ from their predecessors even when issued in the same second.
+    """
+    access = create_access_token({"sub": str(user.id), "jti": uuid.uuid4().hex})
+    refresh = create_refresh_token({"sub": str(user.id), "jti": uuid.uuid4().hex})
+    return TokenPair(
+        access_token=access,
+        refresh_token=refresh,
+        token_type="bearer",
+        user=UserResponse.model_validate(user),
+    )
+
+
+def refresh_token_pair(db: Session, refresh_token: str) -> TokenPair:
+    """Validate a refresh token and rotate to a fresh pair.
+
+    Raises:
+        HTTPException 401 INVALID_TOKEN (from decode_token), INVALID_TOKEN_TYPE,
+            or USER_NOT_FOUND.
+    """
+    payload = decode_token(refresh_token)
+    if payload.get("type") != "refresh":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"detail": "Wrong token type", "code": "INVALID_TOKEN_TYPE"},
+        )
+    user_id = payload.get("sub")
+    user = db.query(User).filter(User.id == int(user_id)).first() if user_id else None
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"detail": "User not found", "code": "USER_NOT_FOUND"},
+        )
+    return create_token_pair(user)
