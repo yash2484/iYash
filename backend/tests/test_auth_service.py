@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 from app.services import auth_service
-from app.schemas import UserCreate
+from app.schemas import UserCreate, OAuthUserInfo
 from app.models import User
 from app.utils.security import decode_token, create_access_token
 
@@ -146,3 +146,60 @@ def test_refresh_for_deleted_user_raises_user_not_found(db_session):
         auth_service.refresh_token_pair(db_session, pair.refresh_token)
     assert exc.value.status_code == 401
     assert exc.value.detail["code"] == "USER_NOT_FOUND"
+
+
+def test_oauth_get_existing_account_returns_same_user(db_session):
+    info = OAuthUserInfo(
+        provider="google", oauth_id="g-1", email="x@example.com",
+        username="x", avatar_url=None,
+    )
+    first = auth_service.get_or_create_oauth_user(db_session, info)
+    second = auth_service.get_or_create_oauth_user(db_session, info)
+    assert first.id == second.id
+
+
+def test_oauth_links_to_existing_email_user(db_session):
+    existing = auth_service.register_user(
+        db_session, UserCreate(username="yash", email="yash@example.com", password="test1234")
+    )
+    info = OAuthUserInfo(
+        provider="google", oauth_id="g-99", email="yash@example.com",
+        username="yash_from_google", avatar_url="http://avatar/x.png",
+    )
+    user = auth_service.get_or_create_oauth_user(db_session, info)
+    assert user.id == existing.id
+    assert user.oauth_provider == "google"
+    assert user.oauth_id == "g-99"
+
+
+def test_oauth_creates_new_user_when_email_unknown(db_session):
+    info = OAuthUserInfo(
+        provider="github", oauth_id="gh-123", email="new@example.com",
+        username="newuser", avatar_url=None,
+    )
+    user = auth_service.get_or_create_oauth_user(db_session, info)
+    assert user.id is not None
+    assert user.email == "new@example.com"
+    assert user.oauth_provider == "github"
+    assert user.hashed_password is None
+
+
+def test_oauth_first_oauth_user_becomes_admin(db_session):
+    info = OAuthUserInfo(
+        provider="github", oauth_id="gh-1", email="first@example.com",
+        username="first", avatar_url=None,
+    )
+    user = auth_service.get_or_create_oauth_user(db_session, info)
+    assert user.is_admin is True
+
+
+def test_oauth_username_conflict_appends_suffix(db_session):
+    auth_service.register_user(
+        db_session, UserCreate(username="taken", email="local@example.com", password="test1234")
+    )
+    info = OAuthUserInfo(
+        provider="github", oauth_id="gh-2", email="oauth@example.com",
+        username="taken", avatar_url=None,
+    )
+    user = auth_service.get_or_create_oauth_user(db_session, info)
+    assert user.username == "taken_2"

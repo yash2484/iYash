@@ -111,3 +111,53 @@ def refresh_token_pair(db: Session, refresh_token: str) -> TokenPair:
             detail={"detail": "User not found", "code": "USER_NOT_FOUND"},
         )
     return create_token_pair(user)
+
+
+def get_or_create_oauth_user(db: Session, info) -> User:
+    """Look up or create a user from an OAuth provider's userinfo.
+
+    Resolution order:
+      1. Existing user with matching (provider, oauth_id) — return as-is.
+      2. Existing local user with matching email and no oauth_provider — link.
+      3. Otherwise — create a fresh user. First overall user becomes admin.
+
+    `info` is an OAuthUserInfo schema (typed in callers).
+    """
+    existing = (
+        db.query(User)
+        .filter(User.oauth_provider == info.provider, User.oauth_id == info.oauth_id)
+        .first()
+    )
+    if existing:
+        return existing
+
+    by_email = db.query(User).filter(User.email == info.email).first()
+    if by_email and by_email.oauth_provider is None:
+        by_email.oauth_provider = info.provider
+        by_email.oauth_id = info.oauth_id
+        if info.avatar_url and not by_email.avatar_url:
+            by_email.avatar_url = info.avatar_url
+        db.commit()
+        db.refresh(by_email)
+        return by_email
+
+    username = info.username
+    suffix = 2
+    while db.query(User).filter(User.username == username).first():
+        username = f"{info.username}_{suffix}"
+        suffix += 1
+
+    is_first_user = db.query(User).count() == 0
+    user = User(
+        username=username,
+        email=info.email,
+        hashed_password=None,
+        oauth_provider=info.provider,
+        oauth_id=info.oauth_id,
+        avatar_url=info.avatar_url,
+        is_admin=is_first_user,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
