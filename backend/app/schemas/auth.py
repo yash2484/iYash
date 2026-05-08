@@ -1,5 +1,5 @@
-from typing import Optional
-from pydantic import BaseModel, ConfigDict, EmailStr
+from typing import Literal, Optional
+from pydantic import BaseModel, EmailStr
 from app.schemas.user import UserResponse
 
 
@@ -13,8 +13,6 @@ class RefreshRequest(BaseModel):
 
 
 class TokenPair(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
@@ -22,7 +20,7 @@ class TokenPair(BaseModel):
 
 
 class OAuthUserInfo(BaseModel):
-    provider: str
+    provider: Literal["google", "github"]
     oauth_id: str
     email: EmailStr
     username: str
