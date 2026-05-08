@@ -15,10 +15,14 @@ class Settings(BaseSettings):
     JWT_ACCESS_EXPIRE_MINUTES: int = 15
     JWT_REFRESH_EXPIRE_DAYS: int = 7
 
+    # OAuth — placeholder until registered with provider. See docs/EXTERNAL_SERVICES.md §1.
+    # Empty CLIENT_ID makes /api/auth/google/login return 503 OAUTH_NOT_CONFIGURED.
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost/api/auth/google/callback"
 
+    # OAuth — placeholder until registered with provider. See docs/EXTERNAL_SERVICES.md §2.
+    # Empty CLIENT_ID makes /api/auth/github/login return 503 OAUTH_NOT_CONFIGURED.
     GITHUB_CLIENT_ID: str = ""
     GITHUB_CLIENT_SECRET: str = ""
     GITHUB_REDIRECT_URI: str = "http://localhost/api/auth/github/callback"
