@@ -45,3 +45,28 @@ class AppResponse(AppBase):
     category: Optional[CategoryResponse] = None
     versions: list[AppVersionResponse] = []
     screenshots: list[ScreenshotResponse] = []
+
+
+class AppListItem(BaseModel):
+    """Lightweight app row for list/search responses (no nested versions/screenshots)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    name: str
+    tagline: Optional[str] = None
+    icon_url: Optional[str] = None
+    average_rating: float
+    download_count: int
+    is_featured: bool
+    is_published: bool
+    created_at: datetime
+    category: Optional[CategoryResponse] = None
+
+
+class PaginatedApps(BaseModel):
+    items: list[AppListItem]
+    total: int
+    page: int
+    limit: int
+    pages: int

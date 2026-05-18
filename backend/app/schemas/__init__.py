@@ -19,3 +19,8 @@ __all__ = [
 from app.schemas.auth import LoginRequest, RefreshRequest, TokenPair, OAuthUserInfo
 
 __all__ += ["LoginRequest", "RefreshRequest", "TokenPair", "OAuthUserInfo"]
+
+from app.schemas.app import AppListItem, PaginatedApps
+from app.schemas.category import CategoryWithCount
+
+__all__ += ["AppListItem", "PaginatedApps", "CategoryWithCount"]
