@@ -58,7 +58,7 @@ Strict layered architecture per CLAUDE.md: **thin route → service (all logic +
 
 **New schemas to add** (Phase 3, additive — existing schemas unchanged):
 - `AppListItem` — lightweight app row for list/search responses (no nested versions/screenshots): `id, slug, name, tagline, icon_url, category, average_rating, download_count, is_featured, is_published, created_at`.
-- `PaginatedApps` — `{items: list[AppListItem], total: int, page: int, limit: int, pages: int}`.
+- `PaginatedApps` — `{items: list[AppListItem], total: int, page: int, limit: int, pages: int}` where `pages = ceil(total / limit)` (≥1; `pages = 0` only when `total = 0`).
 - `StatsOverview`, `TopApp`, `CategoryBreakdownItem`, `DownloadsTimePoint` — stats DTOs (3c).
 
 ---
@@ -67,15 +67,17 @@ Strict layered architecture per CLAUDE.md: **thin route → service (all logic +
 
 Auth column: 🌐 public · 👤 user · 🔑 admin (`require_admin`). Public app endpoints use `get_current_user_optional` to reveal drafts to admins only.
 
+> **Route ordering (implementation gotcha):** in `apps.py`, declare `/categories`, `/search`, and any other literal sub-paths **before** the `/{slug}` route, otherwise FastAPI's path param captures `categories`/`search` as a slug. Tests must cover `GET /api/apps/categories` resolving correctly.
+
 ### Plan 3a — Apps & Files
 
 | Method | Path | Auth | Behavior |
 |---|---|---|---|
-| GET | `/api/apps` | 🌐 | List published apps. Query: `page, limit, category` (slug), `sort` (`newest`\|`top_rated`\|`most_downloaded`\|`name`), `featured` (bool). Returns `PaginatedApps`. Admin sees drafts when `?include_unpublished=true`. |
+| GET | `/api/apps` | 🌐 | List published apps. Query: `page, limit, category` (slug), `sort` (`newest`\|`top_rated`\|`most_downloaded`\|`name`), `featured` (bool). Unknown `category` slug → empty result set (not an error). Returns `PaginatedApps`. Admin sees drafts when `?include_unpublished=true`. |
 | GET | `/api/apps/search` | 🌐 | `?q=` substring search (name/tagline/description), ranked; paginated `PaginatedApps`. |
 | GET | `/api/apps/categories` | 🌐 | List all categories with app counts. |
 | GET | `/api/apps/{slug}` | 🌐 | Full `AppResponse` (category, versions, screenshots). 404 `APP_NOT_FOUND`; drafts 404 for non-admins. |
-| POST | `/api/admin/apps` | 🔑 | Create app from `AppCreate`. Generates unique slug, sets `created_by`. 409 `SLUG_TAKEN` only if explicit slug collision unrecoverable. |
+| POST | `/api/admin/apps` | 🔑 | Create app from `AppCreate`. Always generates a unique slug from `name` (suffix `-2`, `-3`, …), sets `created_by`. If `category_id` is given and unknown → 404 `CATEGORY_NOT_FOUND`. |
 | PATCH | `/api/admin/apps/{slug}` | 🔑 | Partial update from `AppUpdate` (incl. `is_published`, `is_featured`). |
 | DELETE | `/api/admin/apps/{slug}` | 🔑 | Delete app + cascade (versions/screenshots/reviews/downloads) + remove its files from disk. |
 | POST | `/api/admin/apps/{slug}/icon` | 🔑 | Multipart icon upload (≤5MB, png/jpg/jpeg/svg/webp). Stores file, sets `icon_url`, deletes old icon. |
@@ -106,7 +108,7 @@ Auth column: 🌐 public · 👤 user · 🔑 admin (`require_admin`). Public ap
 | GET | `/api/admin/stats/top-apps` | 🔑 | Top N apps by downloads and by rating. |
 | GET | `/api/admin/stats/downloads` | 🔑 | Downloads grouped by day for last `?days=30`. |
 | GET | `/api/admin/stats/categories` | 🔑 | App + download counts per category. |
-| — | `python seed.py` | — | Idempotent-ish seed: admin user (from `APP_NAME`/env), ~6 categories, ~8 sample apps with generated placeholder icon/screenshot/release files on disk, sample versions + reviews; recalculates ratings. |
+| — | `python seed.py` | — | **Non-destructive seed.** Aborts with a message if any apps already exist (no wipe, no duplicate rows) unless run with `--force` which deletes existing catalog rows + their files first. On a clean DB: admin user (email/password from env), ~6 categories, ~8 sample apps with generated placeholder icon/screenshot/release files on disk, sample versions + reviews; recalculates ratings. |
 
 ---
 
@@ -156,14 +158,18 @@ overview(db) -> StatsOverview
 top_apps(db, n=5) -> {by_downloads, by_rating}
 downloads_by_day(db, days=30) -> list[DownloadsTimePoint]
 category_breakdown(db) -> list[CategoryBreakdownItem]
-qr_png(slug) -> bytes                                  # may live in utils instead
+```
+
+`utils/qrcode_util.py` (QR generation lives in utils, not a service — it has no DB/business logic)
+```
+build_qr_png(url: str) -> bytes                        # PNG bytes via qrcode[pil]
 ```
 
 ---
 
 ## 7. Error Codes
 
-`APP_NOT_FOUND` (404), `SLUG_TAKEN` (409), `CATEGORY_NOT_FOUND` (404), `VERSION_NOT_FOUND` (404), `SCREENSHOT_NOT_FOUND` (404), `REVIEW_NOT_FOUND` (404), `REVIEW_EXISTS` (409), `FORBIDDEN` (403), `NO_RELEASE_AVAILABLE` (404), `INVALID_FILE_TYPE` (400), `FILE_TOO_LARGE` (413), `INVALID_PAGINATION` (422 via schema). All bodies: `{"detail": <human>, "code": <CODE>}`.
+`APP_NOT_FOUND` (404), `CATEGORY_NOT_FOUND` (404, on app create/update with unknown `category_id`), `VERSION_NOT_FOUND` (404), `SCREENSHOT_NOT_FOUND` (404), `REVIEW_NOT_FOUND` (404), `REVIEW_EXISTS` (409), `FORBIDDEN` (403), `NO_RELEASE_AVAILABLE` (404), `INVALID_FILE_TYPE` (400), `FILE_TOO_LARGE` (413), pagination bounds (422 via schema validation: `page ≥ 1`, `1 ≤ limit ≤ 100`). All bodies: `{"detail": <human>, "code": <CODE>}`. (No `SLUG_TAKEN`: slugs are always auto-uniquified and `AppCreate` has no slug field.)
 
 ---
 
