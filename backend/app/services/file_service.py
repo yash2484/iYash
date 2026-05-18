@@ -89,18 +89,21 @@ def save_upload(upload: UploadFile, kind: str) -> SavedFile:
     size = 0
     cap = MAX_BYTES[kind]
     upload.file.seek(0)
-    with open(disk_path, "wb") as out:
-        while True:
-            chunk = upload.file.read(_CHUNK)
-            if not chunk:
-                break
-            size += len(chunk)
-            if size > cap:
-                out.close()
-                os.remove(disk_path)
-                raise _too_large(kind)
-            hasher.update(chunk)
-            out.write(chunk)
+    try:
+        with open(disk_path, "wb") as out:
+            while True:
+                chunk = upload.file.read(_CHUNK)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > cap:
+                    raise _too_large(kind)
+                hasher.update(chunk)
+                out.write(chunk)
+    except Exception:
+        if os.path.exists(disk_path):
+            os.remove(disk_path)
+        raise
 
     return SavedFile(
         url=f"/uploads/{kind}/{filename}",
@@ -123,7 +126,11 @@ def delete_file(url_or_path: str | None) -> None:
         candidate = os.path.abspath(os.path.join(upload_root, rel))
     else:
         candidate = os.path.abspath(url_or_path)
-    if os.path.commonpath([upload_root, candidate]) != upload_root:
+    try:
+        common = os.path.commonpath([upload_root, candidate])
+    except ValueError:
+        return  # different drives — definitely not inside upload_root
+    if common != upload_root:
         return
     if os.path.isfile(candidate):
         os.remove(candidate)

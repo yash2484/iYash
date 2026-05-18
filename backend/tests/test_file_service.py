@@ -56,3 +56,10 @@ def test_delete_file_removes_and_is_idempotent(tmp_uploads):
     assert not on_disk.exists()
     file_service.delete_file(saved.url)  # second call: no error
     file_service.delete_file(None)       # no error
+
+
+def test_delete_file_path_traversal_is_noop(tmp_uploads):
+    # Attempts to escape UPLOAD_DIR must be silently ignored, never raise.
+    file_service.delete_file("/uploads/../../../etc/passwd")
+    file_service.delete_file("../../secret.txt")
+    file_service.delete_file("D:\\\\other\\\\drive\\\\file.txt")
