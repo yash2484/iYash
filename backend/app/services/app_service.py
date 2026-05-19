@@ -63,3 +63,52 @@ def get_app(db: Session, slug: str, viewer: User | None) -> App:
     if not app.is_published and not _can_see_drafts(viewer):
         raise _not_found("APP_NOT_FOUND", f"No app with slug '{slug}'")
     return app
+
+
+_SORTS = {
+    "newest": lambda: App.created_at.desc(),
+    "name": lambda: App.name.asc(),
+    "top_rated": lambda: App.average_rating.desc(),
+    "most_downloaded": lambda: App.download_count.desc(),
+}
+
+
+def _visible_query(db: Session, include_unpublished: bool, viewer: User | None):
+    q = db.query(App)
+    if not (include_unpublished and _can_see_drafts(viewer)):
+        q = q.filter(App.is_published.is_(True))
+    return q
+
+
+def _paginate(q, page: int, limit: int) -> PaginatedApps:
+    total = q.count()
+    pages = math.ceil(total / limit) if total else 0
+    rows = q.offset((page - 1) * limit).limit(limit).all()
+    return PaginatedApps(
+        items=[AppListItem.model_validate(r) for r in rows],
+        total=total,
+        page=page,
+        limit=limit,
+        pages=pages,
+    )
+
+
+def list_apps(
+    db: Session,
+    *,
+    page: int,
+    limit: int,
+    category: str | None,
+    sort: str,
+    featured: bool | None,
+    include_unpublished: bool,
+    viewer: User | None,
+) -> PaginatedApps:
+    q = _visible_query(db, include_unpublished, viewer)
+    if category is not None:
+        q = q.join(Category, App.category_id == Category.id).filter(Category.slug == category)
+    if featured is not None:
+        q = q.filter(App.is_featured.is_(featured))
+    order = _SORTS.get(sort, _SORTS["newest"])()
+    q = q.order_by(order)
+    return _paginate(q, page, limit)

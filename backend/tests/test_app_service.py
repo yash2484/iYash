@@ -90,3 +90,75 @@ def test_get_app_unknown_slug_404(db_session):
         app_service.get_app(db_session, "nope", None)
     assert exc.value.status_code == 404
     assert exc.value.detail["code"] == "APP_NOT_FOUND"
+
+
+def _publish(db, app, **kw):
+    app.is_published = True
+    for k, v in kw.items():
+        setattr(app, k, v)
+    db.commit()
+
+
+def test_list_apps_excludes_drafts_for_anonymous(db_session):
+    admin = _admin(db_session)
+    a = app_service.create_app(db_session, AppCreate(name="Live"), admin.id)
+    _publish(db_session, a)
+    app_service.create_app(db_session, AppCreate(name="Hidden"), admin.id)
+    page = app_service.list_apps(
+        db_session, page=1, limit=20, category=None, sort="newest",
+        featured=None, include_unpublished=False, viewer=None,
+    )
+    assert page.total == 1
+    assert page.items[0].slug == "live"
+    assert page.pages == 1
+
+
+def test_list_apps_admin_include_unpublished(db_session):
+    admin = _admin(db_session)
+    a = app_service.create_app(db_session, AppCreate(name="Live"), admin.id)
+    _publish(db_session, a)
+    app_service.create_app(db_session, AppCreate(name="Hidden"), admin.id)
+    page = app_service.list_apps(
+        db_session, page=1, limit=20, category=None, sort="newest",
+        featured=None, include_unpublished=True, viewer=admin,
+    )
+    assert page.total == 2
+
+
+def test_list_apps_pagination_math(db_session):
+    admin = _admin(db_session)
+    for i in range(5):
+        a = app_service.create_app(db_session, AppCreate(name=f"App{i}"), admin.id)
+        _publish(db_session, a)
+    page = app_service.list_apps(
+        db_session, page=2, limit=2, category=None, sort="newest",
+        featured=None, include_unpublished=False, viewer=None,
+    )
+    assert page.total == 5
+    assert page.pages == 3
+    assert page.page == 2
+    assert len(page.items) == 2
+
+
+def test_list_apps_featured_filter_and_sort_name(db_session):
+    admin = _admin(db_session)
+    a = app_service.create_app(db_session, AppCreate(name="Zebra"), admin.id)
+    _publish(db_session, a, is_featured=True)
+    b = app_service.create_app(db_session, AppCreate(name="Alpha"), admin.id)
+    _publish(db_session, b)
+    feat = app_service.list_apps(
+        db_session, page=1, limit=20, category=None, sort="name",
+        featured=True, include_unpublished=False, viewer=None,
+    )
+    assert [i.slug for i in feat.items] == ["zebra"]
+
+
+def test_list_apps_unknown_category_returns_empty(db_session):
+    admin = _admin(db_session)
+    a = app_service.create_app(db_session, AppCreate(name="C"), admin.id)
+    _publish(db_session, a)
+    page = app_service.list_apps(
+        db_session, page=1, limit=20, category="ghost", sort="newest",
+        featured=None, include_unpublished=False, viewer=None,
+    )
+    assert page.total == 0
