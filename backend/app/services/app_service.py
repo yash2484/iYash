@@ -4,7 +4,7 @@ import math
 
 from fastapi import HTTPException, status
 from sqlalchemy import case, func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from app.models import App, Category, User
 from app.schemas import AppCreate, AppUpdate
@@ -17,6 +17,7 @@ _log = logging.getLogger(__name__)
 
 
 def _not_found(code: str, msg: str) -> HTTPException:
+    """Build a 404 HTTPException with a structured detail dict."""
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail={"detail": msg, "code": code},
@@ -24,11 +25,17 @@ def _not_found(code: str, msg: str) -> HTTPException:
 
 
 def _validate_category(db: Session, category_id: int | None) -> None:
+    """Assert that category_id exists in the database (no-op when None).
+
+    Raises:
+        HTTPException 404 CATEGORY_NOT_FOUND if the category does not exist.
+    """
     if category_id is not None and db.get(Category, category_id) is None:
         raise _not_found("CATEGORY_NOT_FOUND", f"Category {category_id} does not exist")
 
 
 def generate_unique_slug(db: Session, name: str) -> str:
+    """Slugify name and append a numeric suffix until the slug is unique."""
     base = slugify(name)
     candidate = base
     i = 2
@@ -39,6 +46,11 @@ def generate_unique_slug(db: Session, name: str) -> str:
 
 
 def create_app(db: Session, data: AppCreate, creator_id: int) -> App:
+    """Create a new App record with a unique slug and persist it.
+
+    Raises:
+        HTTPException 404 CATEGORY_NOT_FOUND if data.category_id is invalid.
+    """
     _validate_category(db, data.category_id)
     app = App(
         **data.model_dump(),
@@ -52,6 +64,7 @@ def create_app(db: Session, data: AppCreate, creator_id: int) -> App:
 
 
 def _get_or_404(db: Session, slug: str) -> App:
+    """Fetch an App by slug or raise 404 APP_NOT_FOUND."""
     app = db.query(App).filter(App.slug == slug).first()
     if app is None:
         raise _not_found("APP_NOT_FOUND", f"No app with slug '{slug}'")
@@ -59,10 +72,17 @@ def _get_or_404(db: Session, slug: str) -> App:
 
 
 def _can_see_drafts(viewer: User | None) -> bool:
+    """Return True only if the viewer is a logged-in admin."""
     return viewer is not None and viewer.is_admin
 
 
 def get_app(db: Session, slug: str, viewer: User | None) -> App:
+    """Return a published app by slug; admins may also retrieve drafts.
+
+    Raises:
+        HTTPException 404 APP_NOT_FOUND if the slug is unknown or the app is
+            a draft and the viewer is not an admin.
+    """
     app = _get_or_404(db, slug)
     if not app.is_published and not _can_see_drafts(viewer):
         raise _not_found("APP_NOT_FOUND", f"No app with slug '{slug}'")
@@ -78,13 +98,15 @@ _SORTS = {
 
 
 def _visible_query(db: Session, include_unpublished: bool, viewer: User | None):
+    """Return a base query scoped to apps the viewer is permitted to see."""
     q = db.query(App)
     if not (include_unpublished and _can_see_drafts(viewer)):
         q = q.filter(App.is_published.is_(True))
     return q
 
 
-def _paginate(q, page: int, limit: int) -> PaginatedApps:
+def _paginate(q: Query, page: int, limit: int) -> PaginatedApps:
+    """Slice a SQLAlchemy query into a PaginatedApps response."""
     total = q.count()
     pages = math.ceil(total / limit) if total else 0
     rows = q.offset((page - 1) * limit).limit(limit).all()
@@ -108,6 +130,11 @@ def list_apps(
     include_unpublished: bool,
     viewer: User | None,
 ) -> PaginatedApps:
+    """Return a paginated, filtered, sorted list of apps.
+
+    Applies category, featured, and visibility filters before sorting and
+    delegating to _paginate.
+    """
     q = _visible_query(db, include_unpublished, viewer)
     if category is not None:
         q = q.join(Category, App.category_id == Category.id).filter(Category.slug == category)
@@ -126,6 +153,11 @@ def search_apps(
     limit: int,
     viewer: User | None,
 ) -> PaginatedApps:
+    """Search published apps by name, tagline, and description with ranked results.
+
+    Name matches rank first, tagline second, description third.
+    Returns an empty page immediately for a blank query.
+    """
     term = (q or "").strip()
     if not term:
         return PaginatedApps(items=[], total=0, page=page, limit=limit, pages=0)
@@ -147,6 +179,12 @@ def search_apps(
 
 
 def update_app(db: Session, slug: str, data: AppUpdate) -> App:
+    """Apply a partial update (only set fields) to an existing app.
+
+    Raises:
+        HTTPException 404 APP_NOT_FOUND if the slug is unknown.
+        HTTPException 404 CATEGORY_NOT_FOUND if the new category_id is invalid.
+    """
     app = _get_or_404(db, slug)
     patch = data.model_dump(exclude_unset=True)
     if "category_id" in patch:
@@ -159,6 +197,11 @@ def update_app(db: Session, slug: str, data: AppUpdate) -> App:
 
 
 def delete_app(db: Session, slug: str) -> None:
+    """Delete an app and best-effort remove its associated uploaded files.
+
+    Raises:
+        HTTPException 404 APP_NOT_FOUND if the slug is unknown.
+    """
     app = _get_or_404(db, slug)
     file_urls = [app.icon_url]
     file_urls += [v.file_path for v in app.versions]
@@ -173,6 +216,7 @@ def delete_app(db: Session, slug: str) -> None:
 
 
 def list_categories(db: Session) -> list[CategoryWithCount]:
+    """Return all categories ordered by name, each annotated with its published app count."""
     rows = (
         db.query(Category, func.count(App.id))
         .outerjoin(App, (App.category_id == Category.id) & (App.is_published.is_(True)))

@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 from app.services import app_service
-from app.schemas import AppCreate
+from app.schemas import AppCreate, AppUpdate
 from app.models import User, Category, App
 
 
@@ -189,9 +189,6 @@ def test_search_excludes_drafts_for_anonymous(db_session):
 def test_search_empty_query_returns_empty(db_session):
     res = app_service.search_apps(db_session, "   ", page=1, limit=20, viewer=None)
     assert res.total == 0
-
-
-from app.schemas import AppUpdate
 
 
 def test_update_app_partial_and_publish_toggle(db_session):

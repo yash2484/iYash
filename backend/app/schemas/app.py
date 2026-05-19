@@ -60,6 +60,7 @@ class AppListItem(BaseModel):
     download_count: int
     is_featured: bool
     is_published: bool
+    # updated_at intentionally omitted — lightweight list item; add if a recency-sorted list needs it
     created_at: datetime
     category: Optional[CategoryResponse] = None
 
