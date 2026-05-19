@@ -1,4 +1,5 @@
 """App service — Phase 3: CRUD, search, slug generation, rating recalculation."""
+import logging
 import math
 
 from fastapi import HTTPException, status
@@ -11,6 +12,8 @@ from app.schemas.app import AppListItem, PaginatedApps
 from app.schemas.category import CategoryWithCount
 from app.services import file_service
 from app.utils.slug import slugify
+
+_log = logging.getLogger(__name__)
 
 
 def _not_found(code: str, msg: str) -> HTTPException:
@@ -163,7 +166,10 @@ def delete_app(db: Session, slug: str) -> None:
     db.delete(app)
     db.commit()
     for url in file_urls:
-        file_service.delete_file(url)
+        try:
+            file_service.delete_file(url)
+        except Exception as exc:  # best-effort: a locked/undeletable file must not orphan the rest
+            _log.warning("Could not delete file %s after deleting app '%s': %s", url, slug, exc)
 
 
 def list_categories(db: Session) -> list[CategoryWithCount]:

@@ -239,3 +239,21 @@ def test_list_categories_with_counts(db_session):
     by_slug = {c.slug: c for c in cats}
     assert by_slug["tools"].app_count == 1
     assert by_slug["empty"].app_count == 0
+
+
+def test_delete_app_continues_cleanup_when_one_file_fails(db_session, monkeypatch):
+    admin = _admin(db_session)
+    a = app_service.create_app(db_session, AppCreate(name="Has Files"), admin.id)
+    a.icon_url = "/uploads/icons/icon.png"
+    db_session.commit()
+    attempted = []
+
+    def fake_delete(url):
+        attempted.append(url)
+        raise OSError("locked")
+
+    monkeypatch.setattr(app_service.file_service, "delete_file", fake_delete)
+    # Must NOT raise even though delete_file always fails:
+    app_service.delete_app(db_session, "has-files")
+    assert db_session.query(App).filter(App.slug == "has-files").first() is None
+    assert attempted == ["/uploads/icons/icon.png"]
