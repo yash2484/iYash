@@ -162,3 +162,30 @@ def test_list_apps_unknown_category_returns_empty(db_session):
         featured=None, include_unpublished=False, viewer=None,
     )
     assert page.total == 0
+
+
+def test_search_matches_name_tagline_description_and_ranks(db_session):
+    admin = _admin(db_session)
+    a = app_service.create_app(db_session, AppCreate(name="Calculator", tagline="math"), admin.id)
+    _publish(db_session, a)
+    b = app_service.create_app(db_session, AppCreate(name="Notes", tagline="a calc helper"), admin.id)
+    _publish(db_session, b)
+    c = app_service.create_app(db_session, AppCreate(name="Other", description="contains calc word"), admin.id)
+    _publish(db_session, c)
+    res = app_service.search_apps(db_session, "calc", page=1, limit=20, viewer=None)
+    slugs = [i.slug for i in res.items]
+    assert slugs[0] == "calculator"  # name match ranks first
+    assert set(slugs) == {"calculator", "notes", "other"}
+    assert res.total == 3
+
+
+def test_search_excludes_drafts_for_anonymous(db_session):
+    admin = _admin(db_session)
+    app_service.create_app(db_session, AppCreate(name="Calc Draft"), admin.id)
+    res = app_service.search_apps(db_session, "calc", page=1, limit=20, viewer=None)
+    assert res.total == 0
+
+
+def test_search_empty_query_returns_empty(db_session):
+    res = app_service.search_apps(db_session, "   ", page=1, limit=20, viewer=None)
+    assert res.total == 0

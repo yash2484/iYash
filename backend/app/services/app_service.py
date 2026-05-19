@@ -112,3 +112,31 @@ def list_apps(
     order = _SORTS.get(sort, _SORTS["newest"])()
     q = q.order_by(order)
     return _paginate(q, page, limit)
+
+
+def search_apps(
+    db: Session,
+    q: str,
+    *,
+    page: int,
+    limit: int,
+    viewer: User | None,
+) -> PaginatedApps:
+    term = (q or "").strip()
+    if not term:
+        return PaginatedApps(items=[], total=0, page=page, limit=limit, pages=0)
+    like = f"%{term}%"
+    query = _visible_query(db, include_unpublished=False, viewer=viewer).filter(
+        or_(
+            App.name.ilike(like),
+            App.tagline.ilike(like),
+            App.description.ilike(like),
+        )
+    )
+    rank = case(
+        (App.name.ilike(like), 0),
+        (App.tagline.ilike(like), 1),
+        else_=2,
+    )
+    query = query.order_by(rank, App.created_at.desc())
+    return _paginate(query, page, limit)
