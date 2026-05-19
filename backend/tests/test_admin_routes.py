@@ -1,4 +1,5 @@
 """Tests for admin app routes — Phase 3: create, update, delete."""
+import io
 
 
 def _tokens(client):
@@ -46,3 +47,30 @@ def test_update_unknown_app_404(client):
                       json={"tagline": "x"})
     assert r.status_code == 404
     assert r.json()["detail"]["code"] == "APP_NOT_FOUND"
+
+
+def test_icon_upload_sets_icon_url_and_replaces(client, tmp_uploads):
+    admin, _ = _tokens(client)
+    client.post("/api/admin/apps", headers={"Authorization": f"Bearer {admin}"},
+                json={"name": "Iconic"})
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    r = client.post(
+        "/api/admin/apps/iconic/icon",
+        headers={"Authorization": f"Bearer {admin}"},
+        files={"file": ("logo.png", io.BytesIO(png), "image/png")},
+    )
+    assert r.status_code == 200
+    assert r.json()["icon_url"].startswith("/uploads/icons/")
+
+
+def test_icon_upload_rejects_bad_type(client, tmp_uploads):
+    admin, _ = _tokens(client)
+    client.post("/api/admin/apps", headers={"Authorization": f"Bearer {admin}"},
+                json={"name": "BadIcon"})
+    r = client.post(
+        "/api/admin/apps/badicon/icon",
+        headers={"Authorization": f"Bearer {admin}"},
+        files={"file": ("x.exe", io.BytesIO(b"MZ"), "application/octet-stream")},
+    )
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "INVALID_FILE_TYPE"
