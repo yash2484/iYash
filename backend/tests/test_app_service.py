@@ -50,3 +50,43 @@ def test_create_app_valid_category_ok(db_session):
     db_session.refresh(cat)
     app = app_service.create_app(db_session, AppCreate(name="Y", category_id=cat.id), admin.id)
     assert app.category_id == cat.id
+
+
+def _user(db, admin=False):
+    u = User(username=f"u{admin}", email=f"u{admin}@e.com", hashed_password="x", is_admin=admin)
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    return u
+
+
+def test_get_app_published_visible_to_anonymous(db_session):
+    admin = _admin(db_session)
+    created = app_service.create_app(db_session, AppCreate(name="Pub"), admin.id)
+    created.is_published = True
+    db_session.commit()
+    got = app_service.get_app(db_session, "pub", None)
+    assert got.id == created.id
+
+
+def test_get_app_draft_hidden_from_anonymous_404(db_session):
+    admin = _admin(db_session)
+    app_service.create_app(db_session, AppCreate(name="Draft"), admin.id)
+    with pytest.raises(HTTPException) as exc:
+        app_service.get_app(db_session, "draft", None)
+    assert exc.value.status_code == 404
+    assert exc.value.detail["code"] == "APP_NOT_FOUND"
+
+
+def test_get_app_draft_visible_to_admin(db_session):
+    admin = _admin(db_session)
+    app_service.create_app(db_session, AppCreate(name="Draft2"), admin.id)
+    got = app_service.get_app(db_session, "draft2", admin)
+    assert got.slug == "draft2"
+
+
+def test_get_app_unknown_slug_404(db_session):
+    with pytest.raises(HTTPException) as exc:
+        app_service.get_app(db_session, "nope", None)
+    assert exc.value.status_code == 404
+    assert exc.value.detail["code"] == "APP_NOT_FOUND"

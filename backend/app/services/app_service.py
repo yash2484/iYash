@@ -45,3 +45,21 @@ def create_app(db: Session, data: AppCreate, creator_id: int) -> App:
     db.commit()
     db.refresh(app)
     return app
+
+
+def _get_or_404(db: Session, slug: str) -> App:
+    app = db.query(App).filter(App.slug == slug).first()
+    if app is None:
+        raise _not_found("APP_NOT_FOUND", f"No app with slug '{slug}'")
+    return app
+
+
+def _can_see_drafts(viewer: User | None) -> bool:
+    return viewer is not None and viewer.is_admin
+
+
+def get_app(db: Session, slug: str, viewer: User | None) -> App:
+    app = _get_or_404(db, slug)
+    if not app.is_published and not _can_see_drafts(viewer):
+        raise _not_found("APP_NOT_FOUND", f"No app with slug '{slug}'")
+    return app
