@@ -1,4 +1,7 @@
-"""App service — Phase 3: CRUD, search, slug generation, rating recalculation."""
+"""App service — Phase 3a: app CRUD, search, slug generation, categories.
+
+(Rating recalculation lands in Phase 3b alongside reviews.)
+"""
 import logging
 import math
 

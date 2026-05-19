@@ -306,6 +306,7 @@ class AppError(HTTPException):
    - Icons: `.png`, `.jpg`, `.jpeg`, `.svg`, `.webp`
    - Screenshots: `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`
    - Releases: `.zip`, `.tar.gz`, `.apk`, `.exe`, `.dmg`, `.deb`, `.AppImage`, `.py`, `.sh`, `.js`
+     - Implementation note (Phase 3a `file_service`): extensions are matched via lowercased `os.path.splitext`, so the allow-list stores `.gz`/`.tgz` (a `.tar.gz` upload's extension is `.gz`) and `.appimage`. Release MIME is permissive (`octet-stream` accepted); image kinds enforce MIME strictly.
 
 ### Database Migration Workflow
 
