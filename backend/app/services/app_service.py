@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import App, Category, User
 from app.schemas import AppCreate, AppUpdate
 from app.schemas.app import AppListItem, PaginatedApps
+from app.schemas.category import CategoryWithCount
 from app.services import file_service
 from app.utils.slug import slugify
 
@@ -140,3 +141,43 @@ def search_apps(
     )
     query = query.order_by(rank, App.created_at.desc())
     return _paginate(query, page, limit)
+
+
+def update_app(db: Session, slug: str, data: AppUpdate) -> App:
+    app = _get_or_404(db, slug)
+    patch = data.model_dump(exclude_unset=True)
+    if "category_id" in patch:
+        _validate_category(db, patch["category_id"])
+    for field, value in patch.items():
+        setattr(app, field, value)
+    db.commit()
+    db.refresh(app)
+    return app
+
+
+def delete_app(db: Session, slug: str) -> None:
+    app = _get_or_404(db, slug)
+    file_urls = [app.icon_url]
+    file_urls += [v.file_path for v in app.versions]
+    file_urls += [s.file_path for s in app.screenshots]
+    db.delete(app)
+    db.commit()
+    for url in file_urls:
+        file_service.delete_file(url)
+
+
+def list_categories(db: Session) -> list[CategoryWithCount]:
+    rows = (
+        db.query(Category, func.count(App.id))
+        .outerjoin(App, (App.category_id == Category.id) & (App.is_published.is_(True)))
+        .group_by(Category.id)
+        .order_by(Category.name.asc())
+        .all()
+    )
+    return [
+        CategoryWithCount(
+            id=c.id, name=c.name, slug=c.slug, icon=c.icon,
+            description=c.description, app_count=count,
+        )
+        for c, count in rows
+    ]

@@ -189,3 +189,53 @@ def test_search_excludes_drafts_for_anonymous(db_session):
 def test_search_empty_query_returns_empty(db_session):
     res = app_service.search_apps(db_session, "   ", page=1, limit=20, viewer=None)
     assert res.total == 0
+
+
+from app.schemas import AppUpdate
+
+
+def test_update_app_partial_and_publish_toggle(db_session):
+    admin = _admin(db_session)
+    a = app_service.create_app(db_session, AppCreate(name="Edit Me"), admin.id)
+    updated = app_service.update_app(
+        db_session, "edit-me", AppUpdate(tagline="new tag", is_published=True)
+    )
+    assert updated.tagline == "new tag"
+    assert updated.is_published is True
+    assert updated.name == "Edit Me"  # untouched
+
+
+def test_update_app_unknown_category_404(db_session):
+    admin = _admin(db_session)
+    app_service.create_app(db_session, AppCreate(name="Edit2"), admin.id)
+    with pytest.raises(HTTPException) as exc:
+        app_service.update_app(db_session, "edit2", AppUpdate(category_id=777))
+    assert exc.value.detail["code"] == "CATEGORY_NOT_FOUND"
+
+
+def test_update_app_unknown_slug_404(db_session):
+    with pytest.raises(HTTPException) as exc:
+        app_service.update_app(db_session, "ghost", AppUpdate(tagline="x"))
+    assert exc.value.detail["code"] == "APP_NOT_FOUND"
+
+
+def test_delete_app_removes_row(db_session):
+    admin = _admin(db_session)
+    app_service.create_app(db_session, AppCreate(name="Kill Me"), admin.id)
+    app_service.delete_app(db_session, "kill-me")
+    assert db_session.query(App).filter(App.slug == "kill-me").first() is None
+
+
+def test_list_categories_with_counts(db_session):
+    admin = _admin(db_session)
+    cat = Category(name="Tools", slug="tools")
+    empty = Category(name="Empty", slug="empty")
+    db_session.add_all([cat, empty])
+    db_session.commit()
+    db_session.refresh(cat)
+    a = app_service.create_app(db_session, AppCreate(name="T1", category_id=cat.id), admin.id)
+    _publish(db_session, a)
+    cats = app_service.list_categories(db_session)
+    by_slug = {c.slug: c for c in cats}
+    assert by_slug["tools"].app_count == 1
+    assert by_slug["empty"].app_count == 0
