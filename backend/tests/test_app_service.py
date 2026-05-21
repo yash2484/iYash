@@ -254,3 +254,17 @@ def test_delete_app_continues_cleanup_when_one_file_fails(db_session, monkeypatc
     app_service.delete_app(db_session, "has-files")
     assert db_session.query(App).filter(App.slug == "has-files").first() is None
     assert attempted == ["/uploads/icons/icon.png"]
+
+
+def test_get_app_any_returns_draft_without_viewer(db_session):
+    admin = _admin(db_session)
+    app_service.create_app(db_session, AppCreate(name="Draftish"), admin.id)  # unpublished
+    got = app_service.get_app_any(db_session, "draftish")
+    assert got.slug == "draftish"
+
+
+def test_get_app_any_unknown_slug_404(db_session):
+    with pytest.raises(HTTPException) as exc:
+        app_service.get_app_any(db_session, "nope")
+    assert exc.value.status_code == 404
+    assert exc.value.detail["code"] == "APP_NOT_FOUND"

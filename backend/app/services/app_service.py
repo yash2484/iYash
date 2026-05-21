@@ -234,3 +234,12 @@ def list_categories(db: Session) -> list[CategoryWithCount]:
         )
         for c, count in rows
     ]
+
+
+def get_app_any(db: Session, slug: str) -> App:
+    """Fetch an app by slug regardless of publish state (for admin sub-resource ops).
+
+    Raises:
+        HTTPException 404 APP_NOT_FOUND if the slug is unknown.
+    """
+    return _get_or_404(db, slug)

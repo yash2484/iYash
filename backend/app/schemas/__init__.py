@@ -24,3 +24,8 @@ from app.schemas.app import AppListItem, PaginatedApps
 from app.schemas.category import CategoryWithCount
 
 __all__ += ["AppListItem", "PaginatedApps", "CategoryWithCount"]
+
+from app.schemas.review import PaginatedReviews
+from app.schemas.screenshot import ScreenshotReorder
+
+__all__ += ["PaginatedReviews", "ScreenshotReorder"]

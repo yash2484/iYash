@@ -22,3 +22,7 @@ class ScreenshotResponse(ScreenshotBase):
 
     id: int
     app_id: int
+
+
+class ScreenshotReorder(BaseModel):
+    ordered_ids: list[int]

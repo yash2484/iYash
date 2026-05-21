@@ -26,3 +26,11 @@ class ReviewResponse(ReviewBase):
     user_id: int
     created_at: datetime
     user: Optional[UserResponse] = None
+
+
+class PaginatedReviews(BaseModel):
+    items: list[ReviewResponse]
+    total: int
+    page: int
+    limit: int
+    pages: int
