@@ -29,3 +29,9 @@ from app.schemas.review import PaginatedReviews
 from app.schemas.screenshot import ScreenshotReorder
 
 __all__ += ["PaginatedReviews", "ScreenshotReorder"]
+
+from app.schemas.stats import (
+    StatsOverview, TopApp, TopApps, DownloadsTimePoint, CategoryBreakdownItem,
+)
+
+__all__ += ["StatsOverview", "TopApp", "TopApps", "DownloadsTimePoint", "CategoryBreakdownItem"]
