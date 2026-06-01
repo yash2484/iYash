@@ -1,5 +1,5 @@
 """Admin routes — Phase 3: app CRUD, file uploads, featured/published toggles."""
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,10 @@ from app.database import get_db
 from app.models import User
 from app.schemas import AppCreate, AppResponse, AppUpdate
 from app.services import app_service, file_service
+from app.services import stats_service
+from app.schemas.stats import (
+    CategoryBreakdownItem, DownloadsTimePoint, StatsOverview, TopApps,
+)
 
 router = APIRouter()
 
@@ -55,3 +59,37 @@ async def upload_icon(
     if old_icon:
         file_service.delete_file(old_icon)
     return updated
+
+
+@router.get("/stats/overview", response_model=StatsOverview)
+async def stats_overview(
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return stats_service.overview(db)
+
+
+@router.get("/stats/top-apps", response_model=TopApps)
+async def stats_top_apps(
+    n: int = Query(default=5, ge=1, le=50),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return stats_service.top_apps(db, n)
+
+
+@router.get("/stats/downloads", response_model=list[DownloadsTimePoint])
+async def stats_downloads(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return stats_service.downloads_by_day(db, days)
+
+
+@router.get("/stats/categories", response_model=list[CategoryBreakdownItem])
+async def stats_categories(
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return stats_service.category_breakdown(db)
