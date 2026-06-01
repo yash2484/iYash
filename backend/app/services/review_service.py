@@ -80,3 +80,45 @@ def list_reviews(db: Session, app_slug: str, *, page: int, limit: int, viewer: U
         limit=limit,
         pages=pages,
     )
+
+
+def update_review(db: Session, review_id: int, user: User, data: ReviewUpdate) -> Review:
+    """Update the caller's own review, then recalc the app rating.
+
+    Raises:
+        HTTPException 404 REVIEW_NOT_FOUND, 403 FORBIDDEN (not the owner).
+    """
+    review = _review_or_404(db, review_id)
+    if review.user_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"detail": "You can only edit your own review", "code": "FORBIDDEN"},
+        )
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(review, field, value)
+    db.flush()
+    app = db.get(App, review.app_id)
+    recalculate_rating(db, app)
+    db.commit()
+    db.refresh(review)
+    return review
+
+
+def delete_review(db: Session, review_id: int, user: User) -> None:
+    """Delete a review (owner or admin), then recalc the app rating.
+
+    Raises:
+        HTTPException 404 REVIEW_NOT_FOUND, 403 FORBIDDEN (not owner and not admin).
+    """
+    review = _review_or_404(db, review_id)
+    if review.user_id != user.id and not user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"detail": "Not allowed to delete this review", "code": "FORBIDDEN"},
+        )
+    app_id = review.app_id
+    db.delete(review)
+    db.flush()
+    app = db.get(App, app_id)
+    recalculate_rating(db, app)
+    db.commit()

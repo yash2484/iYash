@@ -66,3 +66,62 @@ def test_list_reviews_paginated_newest_first(db_session):
     assert page.pages == 1
     assert len(page.items) == 2
     assert page.items[0].user is not None
+
+
+def test_update_own_review_recalcs(db_session):
+    admin = _admin(db_session)
+    app = _published_app(db_session, admin)
+    u = _user(db_session)
+    r = review_service.create_review(db_session, app.slug, u, ReviewCreate(rating=2))
+    updated = review_service.update_review(db_session, r.id, u, ReviewUpdate(rating=4))
+    assert updated.rating == 4
+    db_session.refresh(app)
+    assert app.average_rating == 4.0
+
+
+def test_update_others_review_403(db_session):
+    admin = _admin(db_session)
+    app = _published_app(db_session, admin)
+    owner, other = _user(db_session, "owner"), _user(db_session, "other")
+    r = review_service.create_review(db_session, app.slug, owner, ReviewCreate(rating=3))
+    with pytest.raises(HTTPException) as exc:
+        review_service.update_review(db_session, r.id, other, ReviewUpdate(rating=1))
+    assert exc.value.status_code == 403
+    assert exc.value.detail["code"] == "FORBIDDEN"
+
+
+def test_update_unknown_review_404(db_session):
+    u = _user(db_session)
+    with pytest.raises(HTTPException) as exc:
+        review_service.update_review(db_session, 999, u, ReviewUpdate(rating=1))
+    assert exc.value.detail["code"] == "REVIEW_NOT_FOUND"
+
+
+def test_delete_own_review_recalcs_to_zero(db_session):
+    admin = _admin(db_session)
+    app = _published_app(db_session, admin)
+    u = _user(db_session)
+    r = review_service.create_review(db_session, app.slug, u, ReviewCreate(rating=5))
+    review_service.delete_review(db_session, r.id, u)
+    db_session.refresh(app)
+    assert app.average_rating == 0.0
+
+
+def test_admin_can_delete_any_review(db_session):
+    admin = _admin(db_session)
+    app = _published_app(db_session, admin)
+    owner = _user(db_session, "owner")
+    r = review_service.create_review(db_session, app.slug, owner, ReviewCreate(rating=5))
+    review_service.delete_review(db_session, r.id, admin)  # admin, not owner
+    from app.models import Review
+    assert db_session.get(Review, r.id) is None
+
+
+def test_non_owner_non_admin_delete_403(db_session):
+    admin = _admin(db_session)
+    app = _published_app(db_session, admin)
+    owner, other = _user(db_session, "owner"), _user(db_session, "other")
+    r = review_service.create_review(db_session, app.slug, owner, ReviewCreate(rating=5))
+    with pytest.raises(HTTPException) as exc:
+        review_service.delete_review(db_session, r.id, other)
+    assert exc.value.status_code == 403
