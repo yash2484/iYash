@@ -66,6 +66,16 @@ def test_top_apps_orders_by_downloads_and_rating(db_session):
     assert top.by_rating[0].slug == "high"
 
 
+def test_top_apps_includes_unpublished(db_session):
+    # Admin dashboard view: drafts are intentionally included (no published filter).
+    admin = _admin(db_session)
+    draft = app_service.create_app(db_session, AppCreate(name="Draft"), admin.id)  # unpublished
+    draft.download_count = 1000
+    db_session.commit()
+    top = stats_service.top_apps(db_session, n=5)
+    assert "draft" in [a.slug for a in top.by_downloads]
+
+
 def test_downloads_by_day_groups_recent(db_session):
     admin = _admin(db_session)
     app = _published_app(db_session, admin, "Alpha")

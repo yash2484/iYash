@@ -31,7 +31,11 @@ def overview(db: Session) -> StatsOverview:
 
 
 def top_apps(db: Session, n: int = 5) -> TopApps:
-    """Return the top N apps by download count and by average rating."""
+    """Return the top N apps by download count and by average rating.
+
+    Admin-only dashboard view: intentionally includes unpublished/draft apps
+    (no is_published filter) so the owner sees the full catalog.
+    """
     by_downloads = (
         db.query(App).order_by(App.download_count.desc(), App.id.asc()).limit(n).all()
     )

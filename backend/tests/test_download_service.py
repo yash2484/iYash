@@ -71,6 +71,27 @@ def test_register_download_unknown_version_404(db_session, tmp_uploads):
     assert exc.value.detail["code"] == "NO_RELEASE_AVAILABLE"
 
 
+def test_register_download_logs_authenticated_user(db_session, tmp_uploads):
+    admin = _admin(db_session)
+    app = _published_app(db_session, admin)
+    version_service.add_version(db_session, app.slug, AppVersionCreate(version_string="1.0.0"), _zip())
+    app_service.register_download(db_session, app.slug, None, admin, None, None)
+    row = db_session.query(Download).first()
+    assert row.user_id == admin.id
+
+
+def test_register_download_missing_file_on_disk_404(db_session, tmp_uploads):
+    admin = _admin(db_session)
+    app = _published_app(db_session, admin)
+    v = version_service.add_version(db_session, app.slug, AppVersionCreate(version_string="1.0.0"), _zip())
+    os.remove(os.path.join(str(tmp_uploads), "releases", os.path.basename(v.file_path)))
+    with pytest.raises(HTTPException) as exc:
+        app_service.register_download(db_session, app.slug, None, None, None, None)
+    assert exc.value.detail["code"] == "NO_RELEASE_AVAILABLE"
+    db_session.refresh(app)
+    assert app.download_count == 0   # no counter bump when the file is gone
+
+
 def test_register_download_draft_hidden_404(db_session, tmp_uploads):
     admin = _admin(db_session)
     app = app_service.create_app(db_session, AppCreate(name="Draft"), admin.id)  # unpublished
