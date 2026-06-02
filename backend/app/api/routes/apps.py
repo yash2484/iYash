@@ -68,3 +68,19 @@ async def app_qr_code(
     settings = get_settings()
     png = build_qr_png(f"{settings.APP_URL}/apps/{app.slug}")
     return Response(content=png, media_type="image/png")
+
+
+@router.get("/{slug}/download")
+async def download_app(
+    slug: str,
+    request: Request,
+    version_id: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+    viewer: User | None = Depends(get_current_user_optional),
+):
+    path, filename = app_service.register_download(
+        db, slug, version_id, viewer,
+        request.client.host if request.client else None,
+        request.headers.get("user-agent"),
+    )
+    return FileResponse(path, filename=filename, media_type="application/octet-stream")
