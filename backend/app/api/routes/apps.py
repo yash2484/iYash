@@ -1,5 +1,6 @@
 """Public app routes — Phase 3: list, detail, search, categories."""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user_optional
@@ -9,6 +10,8 @@ from app.schemas import AppResponse
 from app.schemas.app import PaginatedApps
 from app.schemas.category import CategoryWithCount
 from app.services import app_service
+from app.config import get_settings
+from app.utils.qrcode_util import build_qr_png
 
 router = APIRouter()
 
@@ -53,3 +56,15 @@ async def get_app(
     viewer: User | None = Depends(get_current_user_optional),
 ):
     return app_service.get_app(db, slug, viewer)
+
+
+@router.get("/{slug}/qr")
+async def app_qr_code(
+    slug: str,
+    db: Session = Depends(get_db),
+    viewer: User | None = Depends(get_current_user_optional),
+):
+    app = app_service.get_app(db, slug, viewer)
+    settings = get_settings()
+    png = build_qr_png(f"{settings.APP_URL}/apps/{app.slug}")
+    return Response(content=png, media_type="image/png")
