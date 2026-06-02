@@ -4,12 +4,13 @@
 """
 import logging
 import math
+import os
 
 from fastapi import HTTPException, status
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Query, Session
 
-from app.models import App, Category, User
+from app.models import App, AppVersion, Category, Download, User
 from app.schemas import AppCreate, AppUpdate
 from app.schemas.app import AppListItem, PaginatedApps
 from app.schemas.category import CategoryWithCount
@@ -243,3 +244,57 @@ def get_app_any(db: Session, slug: str) -> App:
         HTTPException 404 APP_NOT_FOUND if the slug is unknown.
     """
     return _get_or_404(db, slug)
+
+
+def _friendly_filename(file_path: str) -> str:
+    """Recover a human download name from a stored `{uuid}_{original}` filename."""
+    base = os.path.basename(file_path)
+    return base.split("_", 1)[1] if "_" in base else base
+
+
+def register_download(
+    db: Session,
+    slug: str,
+    version_id: int | None,
+    user: User | None,
+    ip: str | None,
+    ua: str | None,
+) -> tuple[str, str]:
+    """Log a download, bump app + version counters, and return (disk_path, filename).
+
+    Resolves the requested version (or the latest version with a release file),
+    inserts a Download row, increments both counters, and returns the on-disk path
+    plus a friendly download filename.
+
+    Raises:
+        HTTPException 404 APP_NOT_FOUND (unknown/draft hidden from viewer),
+            404 NO_RELEASE_AVAILABLE (no downloadable release / missing file).
+    """
+    app = get_app(db, slug, user)
+    if version_id is not None:
+        version = db.get(AppVersion, version_id)
+        if version is None or version.app_id != app.id or not version.file_path:
+            raise _not_found("NO_RELEASE_AVAILABLE", f"No downloadable release for version {version_id}")
+    else:
+        version = (
+            db.query(AppVersion)
+            .filter(AppVersion.app_id == app.id, AppVersion.file_path.isnot(None))
+            .order_by(AppVersion.created_at.desc(), AppVersion.id.desc())
+            .first()
+        )
+        if version is None:
+            raise _not_found("NO_RELEASE_AVAILABLE", f"App '{slug}' has no downloadable release")
+    disk_path = file_service.resolve_path(version.file_path)
+    if disk_path is None or not os.path.isfile(disk_path):
+        raise _not_found("NO_RELEASE_AVAILABLE", "Release file is missing on disk")
+    db.add(Download(
+        app_id=app.id,
+        version_id=version.id,
+        user_id=user.id if user else None,
+        ip_address=ip,
+        user_agent=ua,
+    ))
+    app.download_count = (app.download_count or 0) + 1
+    version.download_count = (version.download_count or 0) + 1
+    db.commit()
+    return disk_path, _friendly_filename(version.file_path)

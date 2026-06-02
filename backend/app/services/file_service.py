@@ -114,11 +114,12 @@ def save_upload(upload: UploadFile, kind: str) -> SavedFile:
     )
 
 
-def delete_file(url_or_path: str | None) -> None:
-    """Delete a stored file given its public URL or disk path. No-op if the
-    file is missing or the resolved path escapes UPLOAD_DIR (path-traversal guard)."""
+def resolve_path(url_or_path: str | None) -> str | None:
+    """Resolve a stored `/uploads/...` URL (or disk path) to an absolute disk
+    path inside UPLOAD_DIR. Returns None if empty or the path escapes UPLOAD_DIR
+    (path-traversal guard). Does not check existence."""
     if not url_or_path:
-        return
+        return None
     settings = get_settings()
     upload_root = os.path.abspath(settings.UPLOAD_DIR)
     if url_or_path.startswith("/uploads/"):
@@ -129,8 +130,13 @@ def delete_file(url_or_path: str | None) -> None:
     try:
         common = os.path.commonpath([upload_root, candidate])
     except ValueError:
-        return  # different drives — definitely not inside upload_root
-    if common != upload_root:
-        return
-    if os.path.isfile(candidate):
+        return None  # different drives — definitely not inside upload_root
+    return candidate if common == upload_root else None
+
+
+def delete_file(url_or_path: str | None) -> None:
+    """Delete a stored file given its public URL or disk path. No-op if the
+    file is missing or the resolved path escapes UPLOAD_DIR (path-traversal guard)."""
+    candidate = resolve_path(url_or_path)
+    if candidate and os.path.isfile(candidate):
         os.remove(candidate)
