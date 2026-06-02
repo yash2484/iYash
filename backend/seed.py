@@ -84,7 +84,16 @@ def run_seed(db: Session, *, force: bool = False) -> dict:
         _wipe(db)
 
     settings = get_settings()
-    admin = db.query(User).filter(User.email == settings.SEED_ADMIN_EMAIL).first()
+    # Match on username OR email so a pre-existing account that already owns the
+    # "admin" username (e.g. the first registered user) is reused, not duplicated.
+    admin = (
+        db.query(User)
+        .filter(
+            (User.email == settings.SEED_ADMIN_EMAIL)
+            | (User.username == settings.SEED_ADMIN_USERNAME)
+        )
+        .first()
+    )
     if admin is None:
         admin = User(
             username=settings.SEED_ADMIN_USERNAME,
