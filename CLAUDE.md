@@ -15,6 +15,24 @@ iYash is a **personal app store** — a full-stack web application where a singl
 
 ---
 
+## 👤 WORKING PREFERENCES (Yash) — READ BEFORE STARTING ANY WORK
+
+These are the project owner's standing instructions for how Claude Code should work here. They override default agent behavior.
+
+1. **Brainstorm before implementation, always.** Never jump straight to code. For any new feature/phase, use the brainstorming skill to explore intent, requirements, and design first, then produce a written design spec + task plan under `docs/superpowers/` for review *before* writing implementation code.
+
+2. **Review checkpoints every 5–6 steps.** While executing any phase/plan, stop after every 5–6 steps (or at a natural task/phase boundary, whichever comes first), give a concise summary of what changed and the evidence (test output, etc.), and wait for explicit approval before continuing. Do not run an entire phase unattended.
+
+3. **One feature branch per phase.** Each phase starts on its own branch off `main` (naming: `feat/phaseN-<short-name>`, e.g. `feat/phase3-backend-core`). Phases 1–2 were committed directly to `main` (legacy); from Phase 3 onward use branches and finish via the finishing-a-development-branch flow.
+
+4. **Plan-driven, TDD workflow.** Follow the spec → plan → execute-task-by-task loop. Tests are written before implementation per task. Verify with real command output before claiming anything passes.
+
+5. **Defer cosmetic review nits.** During plan execution, do not loop on cosmetic Important/Minor code-review issues mid-stream — collect them and address in an end-of-phase cleanup pass.
+
+6. **Milestone tags.** On phase completion, tag `phase-N-complete` at the final commit and push it (done for Phase 2).
+
+---
+
 ## 🏗️ ARCHITECTURE AT A GLANCE
 
 ```
@@ -288,6 +306,7 @@ class AppError(HTTPException):
    - Icons: `.png`, `.jpg`, `.jpeg`, `.svg`, `.webp`
    - Screenshots: `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`
    - Releases: `.zip`, `.tar.gz`, `.apk`, `.exe`, `.dmg`, `.deb`, `.AppImage`, `.py`, `.sh`, `.js`
+     - Implementation note (Phase 3a `file_service`): extensions are matched via lowercased `os.path.splitext`, so the allow-list stores `.gz`/`.tgz` (a `.tar.gz` upload's extension is `.gz`) and `.appimage`. Release MIME is permissive (`octet-stream` accepted); image kinds enforce MIME strictly.
 
 ### Database Migration Workflow
 

@@ -49,3 +49,17 @@ def client(db_session):
     app.dependency_overrides.clear()
     if hasattr(app.state, "limiter"):
         app.state.limiter.enabled = True
+
+
+@pytest.fixture()
+def tmp_uploads(tmp_path, monkeypatch):
+    """Point UPLOAD_DIR at a temp dir so file tests never touch real uploads/.
+    Yields the Path. Clears the get_settings lru_cache before and after."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    try:
+        yield tmp_path
+    finally:
+        get_settings.cache_clear()

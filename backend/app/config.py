@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 500
 
+    SEED_ADMIN_USERNAME: str = "admin"
+    SEED_ADMIN_EMAIL: str = "admin@iyash.local"
+    SEED_ADMIN_PASSWORD: str = "changeme123"
+
 
 @lru_cache
 def get_settings() -> Settings:
