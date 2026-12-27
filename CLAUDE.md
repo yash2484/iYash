@@ -16,8 +16,6 @@ iYash is a **personal app store** — a full-stack web application where a singl
 
 ---
 
----
-
 ## 👤 WORKING PREFERENCES (Yash) — READ BEFORE STARTING ANY WORK
 
 These are the project owner's standing instructions for how Claude Code should work here. They override default agent behavior.
@@ -36,8 +34,6 @@ These are the project owner's standing instructions for how Claude Code should w
 
 ---
 
----
-
 ## 📁 WHERE THINGS LIVE — decision framework
 
 | "I need to..." | Go to |
@@ -50,23 +46,6 @@ These are the project owner's standing instructions for how Claude Code should w
 | Add an API call from frontend | `frontend/src/api/` — one file per backend resource |
 | Change styling/theme | `frontend/tailwind.config.js` for tokens, `frontend/src/index.css` for globals |
 | Add a CLI command | `cli/iyash_cli/` — group by resource (auth.py, apps.py, versions.py) |
-
----
-
-## 🐛 DEBUGGING GUIDE
-
-### Common Issues and Fixes
-
-| Symptom | Likely Cause | Fix |
-|---|---|---|
-| CORS errors in browser | Backend CORS not configured for frontend origin | Add `http://localhost:3000` to `allow_origins` in `main.py` |
-| 401 on every request | Token expired or not sent | Check axios interceptor attaches `Authorization` header |
-| File upload returns 413 | Nginx body size limit | Add `client_max_body_size 500M;` to nginx.conf |
-| SQLite "database locked" | Multiple concurrent writes | Use `connect_args={"check_same_thread": False}` and connection pooling |
-| Glassmorphism not visible | `backdrop-filter` not supported or no contrast | Ensure background behind glass element is colorful enough for blur to show |
-| Dark mode flickers on load | Theme state not initialized from localStorage | Read theme from `localStorage` before React hydrates (script in `index.html`) |
-| OAuth redirect fails | Callback URL mismatch | Verify `GOOGLE_REDIRECT_URI` / `GITHUB_REDIRECT_URI` in `.env` matches provider config |
-| CLI can't connect | Wrong server URL | Run `iyash config show` and verify `server_url` |
 
 ---
 
@@ -98,96 +77,22 @@ These are the project owner's standing instructions for how Claude Code should w
 
 ---
 
-## 🔄 SELF-IMPROVEMENT PROTOCOL
+## 🔄 KEEP THIS CURRENT
 
-As you build, update this file:
-
-1. **After resolving a tricky bug**: Add it to the Debugging Guide table
-2. **After making an architectural decision**: Document WHY in the relevant section
-3. **After discovering a library quirk**: Add a note in the conventions section
-
-Put area-specific notes in that area's nested `CLAUDE.md`, not here.
+Add a tricky bug and its fix to [`docs/debugging.md`](docs/debugging.md), which lists the known ones (CORS, 413, OAuth redirect, SQLite locks). Record why for an architectural decision. Area notes go in that area's `CLAUDE.md`.
 
 ---
 
-## 📝 ENVIRONMENT VARIABLES REFERENCE
+## ▶️ RUN AND CHECK
 
-```env
-# App
-APP_NAME=iYash
-APP_URL=http://localhost
-SECRET_KEY=generate-a-random-64-char-string
-
-# Database
-DATABASE_URL=sqlite:///./iyash.db
-
-# JWT
-JWT_SECRET=generate-another-random-64-char-string
-JWT_ACCESS_EXPIRE_MINUTES=15
-JWT_REFRESH_EXPIRE_DAYS=7
-
-# OAuth — Google
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_REDIRECT_URI=http://localhost/api/auth/google/callback
-
-# OAuth — GitHub
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
-GITHUB_REDIRECT_URI=http://localhost/api/auth/github/callback
-
-# File Storage
-UPLOAD_DIR=./uploads
-MAX_UPLOAD_SIZE_MB=500
-
-# Frontend
-VITE_API_URL=http://localhost/api
-VITE_APP_NAME=iYash
-```
+- `make install` once, then `make migrate` and `make seed`. Start `cd backend && uvicorn app.main:app --reload` and `cd frontend && npm run dev`.
+- `make test` runs the backend tests.
+- Settings are listed in `.env.example` and `backend/.env.example`.
 
 ---
 
-## 🔐 SECURITY AUDIT — 2026-07-12 (READ BEFORE NEXT PHASE)
+## 🔐 SECURITY
 
-A focused security review ran on 2026-07-12. The backend is, on the whole, well-built (see "verified-solid" below). One critical issue and a few hardening items remain.
-
-### 🟠 Resolved — placeholder secrets were tracked in git (fixed 2026-07-12)
-
-`backend/.env` had been **tracked in git** (HEAD + 2 history commits, pushed to `github.com/yash2484/iYash`), exposing `SECRET_KEY` and `JWT_SECRET`. Owner confirmed these were **placeholder dev values, not real secrets** — so this was a hygiene issue, not a live auth-bypass. `backend/iyash.db` (SQLite, seed-admin bcrypt hash) was also tracked.
-
-**Fixed and committed 2026-07-12:**
-- `git rm --cached backend/.env backend/iyash.db` — both untracked; `.gitignore` already covers `.env` + `*.db`, so they stay out. Working copies remain on disk (app still runs).
-- Regenerated `SECRET_KEY` + `JWT_SECRET` in the local (untracked) `.env` with fresh `secrets.token_hex(32)` values.
-
-**Standing rules (don't regress):**
-- `.env` stays untracked; `.env.example` is the committed template (placeholders only). Never commit a real secret.
-- Old placeholder values remain in git history. Because they were never real, a history purge is **not required**. If a *real* secret is ever committed in future: rotate it AND purge history (`git filter-repo`/BFG + force-push) — the force-push needs explicit owner approval (guardrail).
-- Production must set strong `SECRET_KEY`/`JWT_SECRET` via the environment / untracked `.env` only.
-
-### ✅ Verified solid (no action needed — do not re-audit these)
-- JWT: HS256 with `algorithms=["HS256"]` pinned on decode (no alg-confusion / `none` attack). Passwords: bcrypt via passlib.
-- Authorization: every `/api/admin/*` route depends on `require_admin` (checks `is_admin`); public routes use `get_current_user_optional`.
-- Path traversal: `file_service.resolve_path` normalizes with `os.path.abspath` + `os.path.commonpath` and rejects escapes from `UPLOAD_DIR`; download paths come from the DB, not user input; stored names are `uuid4_<sanitized>`.
-- CORS: fixed allowlist (localhost + `APP_URL`), not a wildcard. OAuth: CSRF-protected via `state` cookie (`httponly`, `samesite=lax`, 300s). Login/register are rate-limited. No SQL injection (SQLAlchemy ORM, bound params).
-
-### 🟡 Hardening TODO — DO THESE next time iYash is the active project (deferred by owner 2026-07-12)
-
-All three are safe, isolated, and low-risk. Do them TDD-style and run `cd backend && python -m pytest` after each — the full suite must stay green. Precise specs so this can be picked up cold:
-
-**H1 — JWT token-type confusion.** `utils/security.py::decode_token` does not verify the `type` claim, so a long-lived *refresh* token (7-day) is currently accepted as an *access* bearer on every protected route. Access tokens must be the only tokens that authenticate API calls.
-  - File: `backend/app/api/deps.py`.
-  - In `get_current_user`, right after `payload = decode_token(credentials.credentials)` (before reading `sub`), add:
-    `if payload.get("type") != "access": raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail={"detail": "Wrong token type", "code": "INVALID_TOKEN"})`
-  - In `get_current_user_optional`, after decoding, add: `if payload.get("type") != "access": return None`.
-  - Do NOT add the check inside `decode_token` — it is also used to validate refresh tokens in `services/auth_service.py::refresh_token_pair` (which expects `type == "refresh"`). Confirm that path still works.
-  - Verify: `pytest backend/tests/test_auth_routes.py` stays green (refresh flow intact); add a test that a refresh token used as a bearer on `GET /api/auth/me` returns 401.
-
-**H2 — Seed admin default password.** `config.py::SEED_ADMIN_PASSWORD = "changeme123"` is guessable. If `seed.py` runs anywhere without the env override, `admin@iyash.local` is takeable.
-  - Fix in `backend/seed.py`: refuse to seed the admin when `app_env != "dev"` and `SEED_ADMIN_PASSWORD` is unset or still equals the default — raise with a clear message. (Keep the convenient default for local dev only.) Optionally set `must_change_password=True` on the seeded admin.
-  - Verify: seeding under a non-dev env with the default → raises; with an explicit strong password → succeeds.
-
-**H3 — Rate-limit `POST /api/auth/refresh`.** `routes/auth.py` rate-limits `login` and `register` but not `refresh`, leaving refresh-token guessing unthrottled.
-  - Fix: add `@limiter.limit("10/minute")` to the `refresh` handler (and the `request: Request` param slowapi requires), mirroring the existing `login` decorator.
-  - Verify: `pytest backend/tests/test_auth_routes.py`; the 11th refresh within a minute → 429.
-
-*Audit artifacts and the cross-project version live in the session scratchpad `SECURITY-AUDIT-2026-07-12.md`.*
+- `.env` stays untracked. If a real secret is ever committed, rotate it, then ask before purging history.
+- Production sets strong `SECRET_KEY` and `JWT_SECRET` through the environment.
+- **Open hardening work, to do next time this project is active:** H1 refresh tokens are accepted as access tokens, H2 the default admin password, H3 no rate limit on `/api/auth/refresh`. [`docs/security-audit-2026-07-12.md`](docs/security-audit-2026-07-12.md) has the exact fixes, and what is already verified and needs no new audit.
